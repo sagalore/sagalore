@@ -30,7 +30,7 @@ A new saga starts at version 1. Text edits bump the version. `changes` is the no
 
 `GET /v1/sagas/{id}` returns that JSON document (steps, description, versions, completions). It does not return an HTML page.
 
-An item step requires `item_id`. `item_name` is optional display text. Omitted `count` is stored as 1. `memory` defaults to `hold` (it clears when the bags do). `show_count: false` hides the in-game `(have/need)` suffix and does not append the item name after the step text, so the author's sentence stands alone. The count is still tracked. Omit `show_count` to keep the suffix. Older addons ignore the flag and keep showing the suffix until they are updated.
+An item step requires `item_id`. `item_name` is optional display text. Omitted `count` is stored as 1. `memory` defaults to `hold` (it clears when the bags do). `show_count: false` hides the in-game `(have/need)` suffix and does not append the item name after the step text, so the author's sentence stands alone. The count is still tracked. Omit `show_count` to keep the suffix. That flag is protocol 3. An addon on an older protocol shows an update notice instead of the hidden count. Addons from before the handshake have no protocol check and still ignore the flag.
 
 ```json
 {"id": "loaf", "type": "item", "text": "Have a fresh loaf", "item_id": 4540, "show_count": false}
