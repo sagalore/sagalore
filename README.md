@@ -10,7 +10,7 @@ Three parts, on purpose:
 
 1. **The project.** Sagalore is free and open source (MIT). The addon, the companion, and the API are in this repository. Anyone can read the code, run it, and host their own server on any host that runs containers (or a Go binary) and Postgres.
 2. **The official server.** The easiest way to start is the official server at [sagalore.app](https://sagalore.app) / `api.sagalore.app`, which is free to use. Your data is stored there, and you sign in with Battle.net.
-3. **The MCP.** There is an [official MCP](https://app.smia.io/m/sagalore) that lets your AI create sagas. It is built on the open Sagalore API and runs on [Smia](https://smia.io), a platform we also make. A reference stdio server lives in this repo at `cmd/sagalore-mcp` (`how_it_works`, saga tools, and `submit_feedback`, on the same HTTP API). Run it with `SAGALORE_TOKEN` set to a personal `gst_` token. `submit_feedback` opens a GitHub issue labelled `feedback` using `SAGALORE_GITHUB_TOKEN` (`SAGALORE_FEEDBACK_REPO` overrides the repo; the issue body is only what the user wrote). The hosted listing stays on Smia so Sagalore is not tied to one platform. Its tool schemas are edited on that Smia server (hub `wow`, server `sagalore`), not generated from `cmd/sagalore-mcp`. See [docs/API.md](docs/API.md) and [docs/oauth.md](docs/oauth.md).
+3. **The MCP.** There is an [official MCP](https://app.smia.io/m/sagalore) that lets your AI create sagas. It is built on the open Sagalore API and runs on [Smia](https://smia.io), a platform we also make. A reference stdio server lives in this repo at `cmd/sagalore-mcp` (`how_it_works`, saga tools, `delete_group`, and `submit_feedback`, on the same HTTP API). Run it with `SAGALORE_TOKEN` set to a personal `gst_` token. `submit_feedback` opens a GitHub issue labelled `feedback` using `SAGALORE_GITHUB_TOKEN` (`SAGALORE_FEEDBACK_REPO` overrides the repo; the issue body is only what the user wrote). The hosted listing stays on Smia so Sagalore is not tied to one platform. Its tool schemas are edited on that Smia server (hub `wow`, server `sagalore`), not generated from `cmd/sagalore-mcp`. See [docs/API.md](docs/API.md) and [docs/oauth.md](docs/oauth.md).
 
 The marketing site is a **separate** repository ([sagalore/website](https://github.com/sagalore/website)). This product repo does not ship or serve the landing page.
 
@@ -61,7 +61,7 @@ Anyone can run the API + Postgres and point a companion at it. Short checklist a
 
 A player is a Battle.net account (`bnet_account_id` and BattleTag). Characters come from the addon. A name and realm sticks to the first account that linked it. If the character line includes a BattleTag, it must match the logged-in account.
 
-Membership is the account. Any member may create sagas in the group. The owner invites, removes members, and sets the group webhook and locale. Owners can do that in the browser at `/groups` on the API host (Battle.net sign-in), or with the JSON API. If you are in exactly one group, the saga body may omit `group`. Otherwise `group` is the group slug (a string). The party-size object is still `group` when it is an object; it may include `slug` when you need both.
+Membership is the account. Any member may create sagas in the group. The owner invites, removes members, sets the group webhook and locale, and can permanently delete a group they own (`DELETE /v1/groups/{id}` with `confirm_slug` equal to the slug). Personal groups cannot be deleted that way. Owners can do that in the browser at `/groups` on the API host (Battle.net sign-in), or with the JSON API. If you are in exactly one group, the saga body may omit `group`. Otherwise `group` is the group slug (a string). The party-size object is still `group` when it is an object; it may include `slug` when you need both.
 
 Invites are addressed to a character. Accept joins that Battle.net account and, when that character is already synced, marks it participating. Accept does not create the character. Decline sticks. Not now is a 12-hour snooze in SavedVariables.
 
@@ -81,7 +81,7 @@ Players who only play never need a token. A long-lived `gst_` token is for exter
 
 Other services can register as OAuth clients and send the player through Battle.net and a consent page. The access token is also a `gst_` token, so the same API checks accept it. See [docs/oauth.md](docs/oauth.md).
 
-`ADMIN_TOKEN` is for operators: hard-delete a saga, or delete a group and its sagas. It cannot author sagas.
+`ADMIN_TOKEN` is for operators: hard-delete a saga, or delete a group and its sagas (the same cleanup as the owner delete, including a personal group). It cannot author sagas.
 
 ## Docs
 

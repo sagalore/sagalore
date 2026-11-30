@@ -158,6 +158,67 @@ func TestCreateSagaForwardsImageURL(t *testing.T) {
 	}
 }
 
+func TestDeleteGroupCallsAPI(t *testing.T) {
+	tool, ok := findTool("delete_group")
+	if !ok {
+		t.Fatal("missing delete_group")
+	}
+	for _, want := range []string{"Owner-only", "Permanent", "confirm_slug", "Personal", "DELETE /v1/groups/{group}"} {
+		if !strings.Contains(tool.Description, want) {
+			t.Fatalf("description missing %q\n%s", want, tool.Description)
+		}
+	}
+	props, _ := tool.Schema["properties"].(map[string]any)
+	if props["group"] == nil || props["confirm_slug"] == nil {
+		t.Fatalf("schema %+v", tool.Schema)
+	}
+	required, _ := tool.Schema["required"].([]string)
+	if len(required) != 2 || required[0] != "group" || required[1] != "confirm_slug" {
+		t.Fatalf("required %#v", tool.Schema["required"])
+	}
+	if tool.ReadOnly {
+		t.Fatal("delete_group must not be read-only")
+	}
+
+	var gotMethod, gotPath, gotBody, gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		raw, _ := io.ReadAll(r.Body)
+		gotBody = string(raw)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	SetAPI(API{BaseURL: srv.URL, Token: "gst_test", HTTP: srv.Client()})
+	t.Cleanup(func() { SetAPI(APIFromEnv()) })
+
+	out, err := tool.Call(context.Background(), []byte(`{"group":"friends","confirm_slug":"friends"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotMethod != http.MethodDelete || gotPath != "/v1/groups/friends" {
+		t.Fatalf("%s %s", gotMethod, gotPath)
+	}
+	if gotAuth != "Bearer gst_test" || !strings.Contains(gotBody, `"confirm_slug":"friends"`) {
+		t.Fatalf("auth %q body %s", gotAuth, gotBody)
+	}
+	if out != "ok" {
+		t.Fatal(out)
+	}
+
+	id := "11111111-1111-4111-8111-111111111111"
+	if _, err := tool.Call(context.Background(), []byte(`{"group":"`+id+`","confirm_slug":"friends"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/v1/groups/"+id {
+		t.Fatal(gotPath)
+	}
+	if _, err := tool.Call(context.Background(), []byte(`{"group":"friends"}`)); err == nil {
+		t.Fatal("expected confirm_slug to be required")
+	}
+}
+
 func TestListGroupsNeedsToken(t *testing.T) {
 	SetAPI(API{BaseURL: "http://127.0.0.1:1", Token: ""})
 	t.Cleanup(func() { SetAPI(APIFromEnv()) })

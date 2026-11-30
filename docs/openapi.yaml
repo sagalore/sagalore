@@ -120,6 +120,34 @@ paths:
           description: updated group
         "403":
           description: not the owner
+    delete:
+      summary: Owner permanently deletes the group. confirm_slug must match the slug. Personal groups are rejected.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          description: Group id or slug.
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm_slug]
+              properties:
+                confirm_slug:
+                  type: string
+                  description: Must equal the group's slug.
+      responses:
+        "204":
+          description: deleted, including memberships, invites, sagas, progress, and webhook config
+        "400":
+          description: confirm_slug does not match, or the group is personal
+        "403":
+          description: not the owner
+        "404":
+          description: no such group
   /v1/groups/{id}/invites:
     get:
       summary: Pending outgoing invites for an owner or member
@@ -257,7 +285,7 @@ paths:
           description: token
   /v1/admin/groups/{id}:
     delete:
-      summary: Ops. Delete the group and its sagas.
+      summary: Ops. Same cleanup as the owner delete, including a personal group. No confirm_slug.
       parameters:
         - in: path
           name: id

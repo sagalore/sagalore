@@ -91,6 +91,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/public/empty.png", servePlaceholderPNG)
 	mux.HandleFunc("POST /v1/groups", s.withMember(s.createGroup))
 	mux.HandleFunc("PATCH /v1/groups/{id}", s.withMember(s.patchGroup))
+	mux.HandleFunc("DELETE /v1/groups/{id}", s.withMember(s.deleteGroup))
 	mux.HandleFunc("GET /v1/groups", s.withPlayer(s.listGroups))
 	mux.HandleFunc("GET /v1/groups/{id}/members", s.withPlayer(s.listGroupMembers))
 	mux.HandleFunc("GET /v1/groups/{id}/leaderboard", s.withPlayer(s.groupLeaderboard))
