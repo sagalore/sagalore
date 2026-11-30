@@ -25,7 +25,9 @@ func TestBootstrapGroupsExistingRowsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.CreateCharacter(ctx, CharacterInput{PlayerID: player.ID, Name: "Magni", Realm: "Everlook", Level: 4}); err != nil {
+	if _, err := store.UpsertCharacter(ctx, player.ID, contract.CharacterUpsert{
+		Name: "Magni", Realm: "Everlook", Level: 4, BattleTag: "Player#1234",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	quest, err := store.CreateQuest(ctx, QuestInput{
@@ -176,13 +178,20 @@ func TestInvitesJoinDeclineAndPartyCredit(t *testing.T) {
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("accept %d %v", statusOf(resp), err)
 	}
-	var participating bool
+	var invented int
+	if err := testPool.QueryRow(context.Background(), `SELECT count(*) FROM characters WHERE player_id=$1`, guest.ID).Scan(&invented); err != nil || invented != 0 {
+		t.Fatalf("accept must not create a character, count=%d err=%v", invented, err)
+	}
 	var role string
 	if err := testPool.QueryRow(context.Background(), `
-		SELECT c.participating, gm.role FROM characters c
-		JOIN group_members gm ON gm.player_id=c.player_id AND gm.group_id=$2
-		WHERE c.player_id=$1 AND c.name='Magni'`, guest.ID, group.ID).Scan(&participating, &role); err != nil || !participating || role != "member" {
-		t.Fatalf("joined participating=%v role=%s err=%v", participating, role, err)
+		SELECT role FROM group_members WHERE player_id=$1 AND group_id=$2`, guest.ID, group.ID).Scan(&role); err != nil || role != "member" {
+		t.Fatalf("joined role=%s err=%v", role, err)
+	}
+	synced, err := NewStore(testPool).UpsertCharacter(context.Background(), guest.ID, contract.CharacterUpsert{
+		Name: "Magni", Realm: "Everlook", Level: 4, Race: "Dwarf", Class: "Paladin", BattleTag: "Guest#9",
+	})
+	if err != nil || !synced.Participating || synced.Level != 4 || synced.Race != "Dwarf" || synced.Class != "Paladin" {
+		t.Fatalf("sync after accept %+v %v", synced, err)
 	}
 
 	var declined contract.Invite
@@ -192,8 +201,8 @@ func TestInvitesJoinDeclineAndPartyCredit(t *testing.T) {
 	if err != nil || resp.StatusCode != http.StatusCreated {
 		t.Fatal(statusOf(resp), err)
 	}
-	// Character-addressed invite is accepted only by the account that owns that character,
-	// or by anyone when the character does not exist yet. Decline sticks.
+	// A character-addressed invite is accepted by the account that owns that character.
+	// Decline sticks. Accept does not create the character.
 	if _, err := NewStore(testPool).UpsertCharacter(context.Background(), guest.ID, contract.CharacterUpsert{
 		Name: "Mira", Realm: "Everlook", Level: 3, BattleTag: "Guest#9",
 	}); err != nil {

@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/sagalore/sagalore/internal/contract"
@@ -53,7 +54,7 @@ func TestCompleteSendsVersionAndOmitsEmptyScreenshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotAuth != "Bearer gsk_test" || gotVersion != "3" || gotFile != "" || gotProto != "2" {
+	if gotAuth != "Bearer gsk_test" || gotVersion != "3" || gotFile != "" || gotProto != strconv.Itoa(contract.ProtocolVersion) {
 		t.Fatalf("auth %q version %q file %q proto %q", gotAuth, gotVersion, gotFile, gotProto)
 	}
 	if !res.Completed || res.QuestVersion != 3 {

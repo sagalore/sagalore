@@ -46,7 +46,7 @@ Session or `gst_`:
 | `GET` | `/v1/groups/{id}/invites?status=pending` | Owner or member. Pending outgoing invites: character `name`, `realm`, `invited_at`. Other `status` values are `400`. |
 | `DELETE` | `/v1/groups/{id}/invites/{inviteId}` | Owner revokes a pending invite. A member or outsider gets `403`. An accepted or declined invite is `409`. |
 | `GET` | `/v1/me/invites` | Pending invites addressed to the caller (character or BattleTag). This does not create include-invites. `GET /v1/sync` still does, for alts that are not participating. |
-| `POST` | `/v1/invites/{id}/accept` | Join the account. Marks that character participating. |
+| `POST` | `/v1/invites/{id}/accept` | Join the account. If that character is already synced, marks it participating. Accept does not create a character. |
 | `POST` | `/v1/invites/{id}/decline` | Permanent for that invite. |
 | `POST` | `/v1/groups/{id}/join-links` | Owner. Body `{mode?, expires_in_sec?, max_uses?}`. `mode` is `open` or `gated` (default `gated`). Default TTL is 7 days (min 1 hour, max 90 days). Response includes `token` and `url` once. Personal groups are forbidden. |
 | `GET` | `/v1/groups/{id}/join-links` | Owner. Metadata only (no raw token). |
@@ -66,6 +66,7 @@ Session or `gst_`:
 | `GET` | `/v1/me/characters` | Characters synced to the signed-in account. |
 | `PUT` | `/v1/characters` | Companion sync. The signed-in Battle.net account is the only writer of name, realm, race, class, and level. |
 | `POST` | `/v1/level` | Level-up from the companion. Not a manual edit. |
+| `POST` | `/v1/complete` | Records the finish, including `level_at_completion`. Race, class, and level on the body do not change the character row. |
 | `PATCH` | `/v1/characters/{id}` | Owner only. `{"participating":true}` and/or `{"backstory":"..."}`. Name, realm, race, class, and level are rejected with `character_readonly`. |
 
 ### Join links
@@ -87,7 +88,7 @@ Shareable alternative to naming a character. Targeted invites (`POST …/invites
 
 `GET /v1/sync` returns sagas in groups the player belongs to, that player's progress, and completions limited to those groups. Party credit for a kill counts only characters whose accounts are members of the same group.
 
-The response includes `protocol` (`version`, `min`, `max`). Companions send `X-Sagalore-Protocol` on every call. A missing header is protocol 1. The server accepts the current protocol and the previous one. Older or newer explicit values get `426` with `upgrade_required` or `protocol_mismatch` and a message to update, then `/reload`. The companion writes `protocol` into `SagaloreData.lua`. The addon shows "update required" when that number is newer than the addon, and a saga step it does not understand is labelled as needing a newer version instead of being tracked.
+The response includes `protocol` (`version` is current, plus `min` and `max`). Companions send `X-Sagalore-Protocol` on every call. A missing header is protocol 1, and that value stays inside `min` so companions from before the handshake keep syncing. The window always includes the current protocol and the previous one. A value below `min` or above `max` gets `426` with `upgrade_required` or `protocol_mismatch` and a message to update, then `/reload`. The companion writes `protocol` into `SagaloreData.lua`. Protocol 3 is `show_count: false` on item steps. An addon whose own protocol is lower shows that line once in chat and keeps an update line in the saga log, instead of ignoring the flag. A saga step it does not understand is labelled as needing a newer version instead of being tracked. A companion below the server's current protocol gets the same update notice and still syncs while it is inside `min`–`max`.
 
 `POST /v1/sagas` — any member. Body field `group` is a slug when it is a string. If the player is in exactly one group it may be omitted. Non-members get `403`.
 

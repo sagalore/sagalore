@@ -61,6 +61,7 @@ type App struct {
 	pendingBinary     string
 	pendingAddon      string
 	notifiedTag       string
+	announcedProto    int // last server protocol we asked the player to update for
 }
 
 type follower struct {
@@ -267,10 +268,7 @@ func (a *App) pullSync(ctx context.Context) error {
 		a.noteUpgrade(ctx, err)
 		return err
 	}
-	if sync.Protocol.Min > contract.ProtocolVersion {
-		a.announce(upgradeMessage(contract.ProtocolVersion, sync.Protocol))
-		a.maybeUpdate(ctx)
-	}
+	a.noteServerProtocol(ctx, sync.Protocol)
 	prev := a.sync
 	desktop, addonNote := syncdata.ReloadNews(prev, sync)
 	notice, noticeID := a.notice, a.noticeID
@@ -357,7 +355,48 @@ func writeSyncPayload(addonDir, body string, images map[string][]byte) error {
 }
 
 func upgradeMessage(client int, info contract.ProtocolInfo) string {
+	if client >= info.Min && info.Version > client {
+		return fmt.Sprintf("Update Sagalore. This companion speaks protocol %d; the server is on protocol %d, so a saga feature may not show correctly. Install the update, then type /reload in game.", client, info.Version)
+	}
 	return fmt.Sprintf("Update Sagalore. This companion speaks protocol %d; the server requires %d–%d. Install the update, then type /reload in game.", client, info.Min, info.Max)
+}
+
+// noteServerProtocol asks for an update when this companion is below the
+// server's current schema, and still lets the sync through when the server
+// accepts it. The notice is once per server protocol.
+func (a *App) noteServerProtocol(ctx context.Context, info contract.ProtocolInfo) {
+	if !info.NeedsUpdate(contract.ProtocolVersion) {
+		return
+	}
+	key := info.Version
+	if info.Min > key {
+		key = info.Min
+	}
+	a.mu.Lock()
+	if key > 0 && a.announcedProto >= key {
+		a.mu.Unlock()
+		return
+	}
+	if key > a.announcedProto {
+		a.announcedProto = key
+	}
+	a.mu.Unlock()
+	a.tellPlayer(upgradeMessage(contract.ProtocolVersion, info))
+	a.maybeUpdate(ctx)
+}
+
+// tellPlayer is the companion-side update notice. Tests capture it with Notify.
+// Otherwise it is a desktop notification, the same path as a login prompt.
+func (a *App) tellPlayer(body string) {
+	if body == "" {
+		return
+	}
+	a.Log.Info(body)
+	if a.Notify != nil {
+		a.Notify("Sagalore", body)
+		return
+	}
+	_ = notify.Show("Sagalore", body)
 }
 
 // noteUpgrade tells the player and stages a companion update when the API
@@ -372,7 +411,7 @@ func (a *App) noteUpgrade(ctx context.Context, err error) bool {
 	if msg == "" {
 		msg = "Update Sagalore, then type /reload in game."
 	}
-	a.announce(msg)
+	a.tellPlayer(msg)
 	if httpErr.Code == "upgrade_required" {
 		a.maybeUpdate(ctx)
 	}

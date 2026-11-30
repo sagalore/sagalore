@@ -348,6 +348,25 @@ local function withUpdateNote(text)
     return text
 end
 
+-- One chat line per data protocol. Zone changes and later /sagalore calls
+-- do not repeat it. The saga log still shows the update line until the
+-- addon itself is new enough.
+function CF.announceProtocolOnce()
+    if type(SagaloreObjectives) ~= "table" or type(SagaloreObjectives.shouldAnnounce) ~= "function" then
+        return
+    end
+    local dataN = 1
+    if type(SagaloreData) == "table" then
+        dataN = tonumber(SagaloreData.protocol) or 1
+    end
+    initDB()
+    if not SagaloreObjectives.shouldAnnounce(dataN, SagaloreObjectives.CODE_PROTOCOL, SagaloreDB.seen_protocol) then
+        return
+    end
+    SagaloreDB.seen_protocol = dataN
+    chat(updateRequiredLine())
+end
+
 local function pipe(s)
     s = s or ""
     s = s:gsub("|", "/")
@@ -4958,9 +4977,7 @@ end
 -- chat cleanup and pops ADDON_ACTION_FORBIDDEN (Blizzard bug). Forever opens
 -- from the minimap button only — deferred registration still taints.
 function CF.runSlash(msg)
-    if protocolMismatch() then
-        chat(updateRequiredLine())
-    end
+    CF.announceProtocolOnce()
     msg = string.lower(string.gsub(msg or "", "^%s+", ""))
     if msg == "hide" then
         hide()
@@ -5754,9 +5771,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         installEmoteHook()
         installInteractHook()
         showFreshNotice()
-        if protocolMismatch() then
-            chat(updateRequiredLine())
-        end
+        CF.announceProtocolOnce()
         cachePlayer()
         -- Forever gamepad UI runs right after /reload. Building our frame then
         -- (UIDropDownMenu / CharacterFrame tabs / UISpecialFrames) taints that
