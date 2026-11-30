@@ -115,10 +115,13 @@ const groupPageCSS = `
   }
   .actions.left { justify-content: flex-start; margin-top: 0.75rem; }
   button.mini, .btn.mini {
-    min-width: 6.6rem;
-    height: 2.15rem;
+    min-width: 6.5rem;
+    height: 2.2rem;
     font-size: 0.92rem;
-    padding: 0.16rem 0.7rem 0;
+    letter-spacing: 0.03em;
+    padding: 0.1rem 0.65rem 0;
+    border-width: 0.36rem 1.15rem 0.5rem;
+    border-image-width: 0.36rem 1.15rem 0.5rem;
   }
   .cards, .list { list-style: none; margin: 0.35rem 0 0; padding: 0; }
   .cards li, .list li {
