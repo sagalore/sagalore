@@ -63,7 +63,7 @@ A player is a Battle.net account (`bnet_account_id` and BattleTag). Characters c
 
 Membership is the account. Any member may create sagas in the group. The owner invites, removes members, and sets the group webhook and locale. Owners can do that in the browser at `/groups` on the API host (Battle.net sign-in), or with the JSON API. If you are in exactly one group, the saga body may omit `group`. Otherwise `group` is the group slug (a string). The party-size object is still `group` when it is an object; it may include `slug` when you need both.
 
-Invites are addressed to a character. Accept joins that Battle.net account and marks the character participating. Decline sticks. Not now is a 12-hour snooze in SavedVariables.
+Invites are addressed to a character. Accept joins that Battle.net account and, when that character is already synced, marks it participating. Accept does not create the character. Decline sticks. Not now is a 12-hour snooze in SavedVariables.
 
 API paths stay `/v1/sagas`. A saga is still a saga. The JSON field `group` on a kill step or a saga is the party-size rule. Who plays together is a row in `groups`.
 

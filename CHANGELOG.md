@@ -1,5 +1,9 @@
 # Changelog
 
+## Character rows stay on the Battle.net sync
+
+`POST /v1/complete` still stores `level_at_completion` and may send race, class, and level on the webhook, but it no longer writes those fields onto the character. `POST /v1/invites/{id}/accept` still joins the account and, when that character is already synced, marks it participating. Accept does not insert a character. The next `PUT /v1/characters` for that name and realm opts the new row in. A later sync does not turn `participating` back on after the owner switches it off. Name, realm, race, class, and level are still written only by `PUT /v1/characters` and `POST /v1/level`.
+
 ## Protocol 3 for hidden item counts
 
 `show_count: false` is protocol 3, shared by the API, the companion, and the addon. The companion writes that number into `SagaloreData.lua`. An older protocol-aware addon shows the update line once in chat, and keeps it in the saga log, instead of drawing the count suffix. A companion below the server's current protocol gets a desktop notice to update, then `/reload`, and still syncs while it is inside the server's min–max range. A missing `X-Sagalore-Protocol` header stays protocol 1 so companions from before the handshake keep working.

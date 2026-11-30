@@ -231,17 +231,6 @@ func (s *Store) ListPlayers(ctx context.Context) ([]contract.Player, error) {
 	return out, rows.Err()
 }
 
-type CharacterInput struct {
-	PlayerID  string
-	BattleTag string
-	Name      string
-	Realm     string
-	Race      string
-	Class     string
-	Level     int
-	Backstory string
-}
-
 func (s *Store) resolvePlayerID(ctx context.Context, q querier, playerID, battletag string) (string, error) {
 	if playerID != "" {
 		if err := validUUID(playerID); err != nil {
@@ -264,119 +253,6 @@ func (s *Store) resolvePlayerID(ctx context.Context, q querier, playerID, battle
 		return "", fmt.Errorf("%w: player", ErrNotFound)
 	}
 	return id, err
-}
-
-func (s *Store) CreateCharacter(ctx context.Context, in CharacterInput) (contract.Character, error) {
-	if err := validateName(in.Name); err != nil {
-		return contract.Character{}, err
-	}
-	if err := validateRealm(in.Realm); err != nil {
-		return contract.Character{}, err
-	}
-	if err := clip(in.Backstory, 8000); err != nil || clip(in.Race, 40) != nil || clip(in.Class, 40) != nil {
-		return contract.Character{}, fmt.Errorf("%w: character text", ErrInvalid)
-	}
-	if in.Level == 0 {
-		in.Level = 1
-	}
-	if in.Level < 1 || in.Level > 1000 {
-		return contract.Character{}, fmt.Errorf("%w: level", ErrInvalid)
-	}
-	if in.PlayerID == "" && strings.TrimSpace(in.BattleTag) != "" {
-		display := strings.TrimSpace(in.BattleTag)
-		if i := strings.Index(display, "#"); i > 0 {
-			display = display[:i]
-		}
-		if _, err := s.EnsurePlayer(ctx, in.BattleTag, display); err != nil {
-			return contract.Character{}, err
-		}
-	}
-	playerID, err := s.resolvePlayerID(ctx, s.pool, in.PlayerID, in.BattleTag)
-	if err != nil {
-		return contract.Character{}, err
-	}
-	var id string
-	err = s.pool.QueryRow(ctx, `
-		INSERT INTO characters (player_id, name, realm, race, class, level, backstory)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)
-		RETURNING id::text`,
-		playerID, strings.TrimSpace(in.Name), strings.TrimSpace(in.Realm), strings.TrimSpace(in.Race), strings.TrimSpace(in.Class), in.Level, in.Backstory,
-	).Scan(&id)
-	if err != nil {
-		return contract.Character{}, mapPG(err)
-	}
-	return s.GetCharacter(ctx, id)
-}
-
-type CharacterPatch struct {
-	Name      *string
-	Realm     *string
-	Race      *string
-	Class     *string
-	Level     *int
-	Backstory *string
-}
-
-func (s *Store) UpdateCharacter(ctx context.Context, id string, p CharacterPatch) (contract.Character, error) {
-	cur, err := s.GetCharacter(ctx, id)
-	if err != nil {
-		return contract.Character{}, err
-	}
-	if p.Name != nil {
-		cur.Name = strings.TrimSpace(*p.Name)
-	}
-	if p.Realm != nil {
-		cur.Realm = strings.TrimSpace(*p.Realm)
-	}
-	if p.Race != nil {
-		cur.Race = strings.TrimSpace(*p.Race)
-	}
-	if p.Class != nil {
-		cur.Class = strings.TrimSpace(*p.Class)
-	}
-	if p.Backstory != nil {
-		cur.Backstory = *p.Backstory
-	}
-	if p.Level != nil {
-		cur.Level = *p.Level
-	}
-	if err := validateName(cur.Name); err != nil {
-		return contract.Character{}, err
-	}
-	if err := validateRealm(cur.Realm); err != nil {
-		return contract.Character{}, err
-	}
-	if cur.Level < 1 || cur.Level > 1000 {
-		return contract.Character{}, fmt.Errorf("%w: level", ErrInvalid)
-	}
-	if err := clip(cur.Backstory, 8000); err != nil {
-		return contract.Character{}, err
-	}
-	tag, err := s.pool.Exec(ctx, `
-		UPDATE characters
-		SET name=$2, realm=$3, race=$4, class=$5, level=$6, backstory=$7, updated_at=now()
-		WHERE id=$1`, id, cur.Name, cur.Realm, cur.Race, cur.Class, cur.Level, cur.Backstory)
-	if err != nil {
-		return contract.Character{}, mapPG(err)
-	}
-	if tag.RowsAffected() == 0 {
-		return contract.Character{}, ErrNotFound
-	}
-	return s.GetCharacter(ctx, id)
-}
-
-func (s *Store) DeleteCharacter(ctx context.Context, id string) error {
-	if err := validUUID(id); err != nil {
-		return err
-	}
-	tag, err := s.pool.Exec(ctx, `DELETE FROM characters WHERE id=$1`, id)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
 }
 
 func (s *Store) GetCharacter(ctx context.Context, id string) (contract.Character, error) {
@@ -1713,29 +1589,9 @@ func (s *Store) Complete(ctx context.Context, playerID string, in contract.Compl
 	if err != nil {
 		return contract.CompletionResponse{}, err
 	}
-	// Stamp fresh race/class/level from the game onto the character row when present.
-	freshRace := strings.TrimSpace(in.Race)
-	freshClass := strings.TrimSpace(in.Class)
-	if freshRace != "" || freshClass != "" || in.Level > 0 {
-		race := raceName
-		if freshRace != "" {
-			race = freshRace
-		}
-		class := className
-		if freshClass != "" {
-			class = freshClass
-		}
-		level := storedLevel
-		if in.Level > 0 {
-			level = in.Level
-		}
-		if _, err := tx.Exec(ctx, `
-			UPDATE characters SET race=$2, class=$3, level=$4, updated_at=now() WHERE id=$1`,
-			in.CharacterID, race, class, level); err != nil {
-			return contract.CompletionResponse{}, err
-		}
-		raceName, className, storedLevel = race, class, level
-	}
+	// Race, class, and level on this request are the completion snapshot
+	// (level_at_completion, webhook). They do not rewrite the character row.
+	// That row is written by PUT /v1/characters and POST /v1/level.
 	var snapTitle, groupRaw, objRaw string
 	var snapOrdered bool
 	err = tx.QueryRow(ctx, `
@@ -1892,13 +1748,9 @@ func (s *Store) Complete(ctx context.Context, playerID string, in contract.Compl
 	if err := tx.Commit(ctx); err != nil {
 		return contract.CompletionResponse{}, err
 	}
-	levelShown := in.Level
-	if levelShown <= 0 {
-		levelShown = storedLevel
-	}
 	resp := contract.CompletionResponse{
 		Allowed: true, Completed: true, LogWritten: true, ProgressID: progressID,
-		CharacterName: name, CharacterRace: raceName, CharacterClass: className, CharacterLevel: levelShown,
+		CharacterName: name, CharacterRace: raceName, CharacterClass: className, CharacterLevel: storedLevel,
 		QuestTitle: snapTitle, QuestVersion: in.QuestVersion,
 		Objectives: snapObjectives, ObjectivesOrdered: snapOrdered,
 		GroupCredited: credits,
@@ -2289,6 +2141,21 @@ func (s *Store) UpsertCharacter(ctx context.Context, playerID string, in contrac
 			playerID, in.Name, in.Realm, in.Race, in.Class, in.Level).Scan(&id)
 		if err != nil {
 			return contract.Character{}, mapPG(err)
+		}
+		// An invite accepted before this character existed opts the new row in.
+		// Updates do not flip participating back on, so the owner can turn it off.
+		if _, err := tx.Exec(ctx, `
+			UPDATE characters c SET participating = true
+			WHERE c.id = $1
+			AND EXISTS (
+				SELECT 1 FROM group_invites i
+				JOIN group_members gm ON gm.group_id = i.group_id AND gm.player_id = $2
+				JOIN groups g ON g.id = i.group_id AND NOT g.personal
+				WHERE i.status = 'accepted'
+				AND lower(i.character_name) = lower($3)
+				AND lower(i.realm) = lower($4)
+			)`, id, playerID, in.Name, in.Realm); err != nil {
+			return contract.Character{}, err
 		}
 	} else if err != nil {
 		return contract.Character{}, err

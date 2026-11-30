@@ -450,7 +450,7 @@ Pass invite_id to accept_invite or decline_invite.`
 const acceptInviteDescription = `Accept a pending invite for one of the player's characters.
 
 Example: {"invite_id":"<id from my_invites>"}.
-That Battle.net account joins the group and the character is marked participating. Tell them to type /reload to see the sagas.`
+That Battle.net account joins the group. If the character is already synced, it is marked participating. Accept does not create a character. Name, realm, race, class, and level still come from the companion sync. Tell them to type /reload to see the sagas.`
 
 const declineInviteDescription = `Decline a pending invite.
 
