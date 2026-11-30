@@ -1,5 +1,9 @@
 # Changelog
 
+## Character rows stay on the Battle.net sync
+
+`POST /v1/complete` still stores `level_at_completion` and may send race, class, and level on the webhook, but it no longer writes those fields onto the character. `POST /v1/invites/{id}/accept` still joins the account and, when that character is already synced, marks it participating. Accept does not insert a character. The next `PUT /v1/characters` for that name and realm opts the new row in. A later sync does not turn `participating` back on after the owner switches it off. Name, realm, race, class, and level are still written only by `PUT /v1/characters` and `POST /v1/level`.
+
 ## Saga edits without a changes note
 
 `PATCH /v1/sagas/{id}` still stores `changes` on the new version. When the field is omitted, the server writes one short line per changed field (`Updated title`, `Updated steps`, `Retired saga`, and the same kind of line for the other edited fields). Send `changes` when those words should be the author's. A cover-only patch still does not bump the version. See [docs/API.md](docs/API.md).

@@ -49,6 +49,21 @@ func TestHowItWorksCoversInstallCreateAndReload(t *testing.T) {
 	}
 }
 
+func TestNoCharacterWriteTools(t *testing.T) {
+	banned := map[string]bool{
+		"create_character": true,
+		"update_character": true,
+		"set_level":        true,
+		"delete_character": true,
+		"patch_character":  true,
+	}
+	for _, tool := range tools() {
+		if banned[tool.Name] {
+			t.Fatalf("character write tool %s is still registered", tool.Name)
+		}
+	}
+}
+
 func TestCreateSagaPostsWithoutCreatedBy(t *testing.T) {
 	var gotAuth, gotBody string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

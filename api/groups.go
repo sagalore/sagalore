@@ -464,14 +464,16 @@ func (s *Store) answerInvite(ctx context.Context, playerID, inviteID, status str
 		return contract.Invite{}, fmt.Errorf("%w: character", ErrConflict)
 	}
 	if status == "accepted" {
-		if !charID.Valid {
-			if err := tx.QueryRow(ctx, `
-				INSERT INTO characters (player_id, name, realm, participating)
-				VALUES ($1,$2,$3,true) RETURNING id::text`, playerID, inv.Name, inv.Realm).Scan(&charID); err != nil {
-				return contract.Invite{}, mapPG(err)
+		// Name, realm, race, class, and level come from companion sync only.
+		// Accept joins the account. It marks participating when that character
+		// already exists. A later sync of the same name and realm opts the new row in.
+		if charID.Valid {
+			if err := ensureMemberAndParticipate(ctx, tx, playerID, inv.GroupID, []string{charID.String}); err != nil {
+				return contract.Invite{}, err
 			}
-		}
-		if err := ensureMemberAndParticipate(ctx, tx, playerID, inv.GroupID, []string{charID.String}); err != nil {
+		} else if _, err := tx.Exec(ctx, `
+			INSERT INTO group_members (group_id, player_id, role) VALUES ($1,$2,'member')
+			ON CONFLICT (group_id, player_id) DO NOTHING`, inv.GroupID, playerID); err != nil {
 			return contract.Invite{}, err
 		}
 	}
