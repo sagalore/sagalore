@@ -46,7 +46,7 @@ Session or `gst_`:
 | `GET` | `/v1/groups/{id}/invites?status=pending` | Owner or member. Pending outgoing invites: character `name`, `realm`, `invited_at`. Other `status` values are `400`. |
 | `DELETE` | `/v1/groups/{id}/invites/{inviteId}` | Owner revokes a pending invite. A member or outsider gets `403`. An accepted or declined invite is `409`. |
 | `GET` | `/v1/me/invites` | Pending invites addressed to the caller (character or BattleTag). This does not create include-invites. `GET /v1/sync` still does, for alts that are not participating. |
-| `POST` | `/v1/invites/{id}/accept` | Join the account. Marks that character participating. |
+| `POST` | `/v1/invites/{id}/accept` | Join the account. If that character is already synced, marks it participating. Accept does not create a character. |
 | `POST` | `/v1/invites/{id}/decline` | Permanent for that invite. |
 | `POST` | `/v1/groups/{id}/join-links` | Owner. Body `{mode?, expires_in_sec?, max_uses?}`. `mode` is `open` or `gated` (default `gated`). Default TTL is 7 days (min 1 hour, max 90 days). Response includes `token` and `url` once. Personal groups are forbidden. |
 | `GET` | `/v1/groups/{id}/join-links` | Owner. Metadata only (no raw token). |
@@ -66,6 +66,7 @@ Session or `gst_`:
 | `GET` | `/v1/me/characters` | Characters synced to the signed-in account. |
 | `PUT` | `/v1/characters` | Companion sync. The signed-in Battle.net account is the only writer of name, realm, race, class, and level. |
 | `POST` | `/v1/level` | Level-up from the companion. Not a manual edit. |
+| `POST` | `/v1/complete` | Records the finish, including `level_at_completion`. Race, class, and level on the body do not change the character row. |
 | `PATCH` | `/v1/characters/{id}` | Owner only. `{"participating":true}` and/or `{"backstory":"..."}`. Name, realm, race, class, and level are rejected with `character_readonly`. |
 
 ### Join links
