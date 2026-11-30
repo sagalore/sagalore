@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,16 +18,18 @@ func TestProtocolGateCurrentAndPrevious(t *testing.T) {
 
 	// N and N-1 pass the gate and fail auth, which proves the request was
 	// not rejected as an upgrade. Below min and above max are 426.
+	info := contract.CurrentProtocol()
 	cases := []struct {
 		header string
 		want   int
 		code   string
 	}{
 		{header: "", want: http.StatusUnauthorized},
-		{header: "1", want: http.StatusUnauthorized},
-		{header: "2", want: http.StatusUnauthorized},
+		{header: strconv.Itoa(info.Min), want: http.StatusUnauthorized},
+		{header: strconv.Itoa(info.Version - 1), want: http.StatusUnauthorized},
+		{header: strconv.Itoa(info.Version), want: http.StatusUnauthorized},
 		{header: "0", want: http.StatusUpgradeRequired, code: "upgrade_required"},
-		{header: "3", want: http.StatusUpgradeRequired, code: "protocol_mismatch"},
+		{header: strconv.Itoa(info.Version + 1), want: http.StatusUpgradeRequired, code: "protocol_mismatch"},
 		{header: "nope", want: http.StatusBadRequest, code: "invalid_protocol"},
 	}
 	for _, tc := range cases {
@@ -74,7 +77,11 @@ func TestSyncAdvertisesProtocol(t *testing.T) {
 	srv := httptest.NewServer((&Server{store: NewStore(testPool), devToken: "dev-secret"}).Handler())
 	t.Cleanup(srv.Close)
 	_, token := devSession(t, "bnet-proto", "Proto#1", "Proto")
-	for _, header := range []string{"1", "2"} {
+	for _, header := range []string{
+		strconv.Itoa(contract.MinProtocolVersion),
+		strconv.Itoa(contract.ProtocolVersion - 1),
+		strconv.Itoa(contract.ProtocolVersion),
+	} {
 		req, err := http.NewRequest(http.MethodGet, srv.URL+"/v1/sync", nil)
 		if err != nil {
 			t.Fatal(err)

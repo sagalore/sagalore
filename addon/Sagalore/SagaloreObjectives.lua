@@ -25,17 +25,35 @@
 local M = {}
 
 -- Keep in step with internal/contract.ProtocolVersion.
-M.CODE_PROTOCOL = 2
+-- 3 understands show_count = false on item and collect steps. Data written
+-- by a newer protocol asks the player to update instead of ignoring the flag.
+M.CODE_PROTOCOL = 3
+
+local function protocolNumber(value, fallback)
+    local n = tonumber(value)
+    if not n or n < 1 then
+        return fallback
+    end
+    return n
+end
 
 -- dataNewer is true when SavedVariables were written by a newer protocol
 -- than this addon build. Missing data is protocol 1.
 function M.dataNewer(dataProtocol, codeProtocol)
-    local dataN = tonumber(dataProtocol)
-    if not dataN or dataN < 1 then
-        dataN = 1
-    end
-    local codeN = tonumber(codeProtocol) or M.CODE_PROTOCOL
+    local dataN = protocolNumber(dataProtocol, 1)
+    local codeN = protocolNumber(codeProtocol, M.CODE_PROTOCOL)
     return dataN > codeN
+end
+
+-- shouldAnnounce is the one-time chat for a newer data protocol.
+-- seenProtocol is the last data protocol already printed (nil if never).
+function M.shouldAnnounce(dataProtocol, codeProtocol, seenProtocol)
+    if not M.dataNewer(dataProtocol, codeProtocol) then
+        return false
+    end
+    local dataN = protocolNumber(dataProtocol, 1)
+    local seen = tonumber(seenProtocol) or 0
+    return dataN > seen
 end
 
 local function norm(s)

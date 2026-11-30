@@ -1,6 +1,7 @@
 package syncdata
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -106,6 +107,9 @@ func TestLuaWritesHiddenItemCount(t *testing.T) {
 		}},
 	}})
 	if !strings.Contains(lua, "show_count = false") || !strings.Contains(lua, "count = 1") {
+		t.Fatal(lua)
+	}
+	if !strings.Contains(lua, "protocol = "+strconv.Itoa(contract.ProtocolVersion)) {
 		t.Fatal(lua)
 	}
 	shown := WriteLua("", "t", []Entry{{

@@ -1,5 +1,9 @@
 # Changelog
 
+## Protocol 3 for hidden item counts
+
+`show_count: false` is protocol 3, shared by the API, the companion, and the addon. The companion writes that number into `SagaloreData.lua`. An older protocol-aware addon shows the update line once in chat, and keeps it in the saga log, instead of drawing the count suffix. A companion below the server's current protocol gets a desktop notice to update, then `/reload`, and still syncs while it is inside the server's min–max range. A missing `X-Sagalore-Protocol` header stays protocol 1 so companions from before the handshake keep working.
+
 ## Saga edits without a changes note
 
 `PATCH /v1/sagas/{id}` still stores `changes` on the new version. When the field is omitted, the server writes one short line per changed field (`Updated title`, `Updated steps`, `Retired saga`, and the same kind of line for the other edited fields). Send `changes` when those words should be the author's. A cover-only patch still does not bump the version. See [docs/API.md](docs/API.md).
