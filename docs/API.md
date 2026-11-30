@@ -39,6 +39,7 @@ Session or `gst_`:
 | --- | --- | --- |
 | `POST` | `/v1/groups` | Create. Caller becomes owner. |
 | `PATCH` | `/v1/groups/{id}` | Owner. Body `{name, locale}`. Locale is `en` or `nb`. The slug does not change. |
+| `DELETE` | `/v1/groups/{id}` | Owner. Body `{"confirm_slug":"<slug>"}` must match the group's slug. `{id}` is the group id or the slug. Personal groups are `400`. See below. |
 | `GET` | `/v1/groups` | Groups the account belongs to. |
 | `GET` | `/v1/groups/{id}/members` | Members of a group you belong to. |
 | `GET` | `/v1/groups/{id}/leaderboard?period=all\|month\|week\|today` | Ranked characters in a group you belong to. `period` defaults to `all`. |
@@ -59,7 +60,7 @@ Session or `gst_`:
 | `GET` | `/join/{token}` | Thin browser UI (OAuth chrome). Battle.net sign-in, then checkboxes for synced characters. Empty roster tells the player to run the companion first. |
 | `GET` | `/groups` | Owner console (same Battle.net sign-in). Create and edit groups, invite by name and realm, mint and revoke join links, approve or reject requests, remove members. |
 | `GET` | `/groups/{id}` | That console for one group. Only the owner. |
-| `POST` | `/v1/groups/{id}/leave` | Leave. If the owner leaves, the oldest remaining member becomes owner. |
+| `POST` | `/v1/groups/{id}/leave` | Leave. If the owner leaves, the oldest remaining member becomes owner. The last owner leaving leaves an ownerless group. Deleting the group is `DELETE` above. |
 | `DELETE` | `/v1/groups/{id}/members/{playerID}` | Owner removes a member. |
 | `PUT` | `/v1/groups/{id}/webhook` | Owner. `{"url":"..."}` (empty clears). JSON event POSTs — see [webhooks.md](webhooks.md). |
 | `PUT` | `/v1/groups/{id}/locale` | Owner. `en` or `nb`. |
@@ -68,6 +69,14 @@ Session or `gst_`:
 | `POST` | `/v1/level` | Level-up from the companion. Not a manual edit. |
 | `POST` | `/v1/complete` | Records the finish, including `level_at_completion`. Race, class, and level on the body do not change the character row. |
 | `PATCH` | `/v1/characters/{id}` | Owner only. `{"participating":true}` and/or `{"backstory":"..."}`. Name, realm, race, class, and level are rejected with `character_readonly`. |
+
+### Deleting a group
+
+`DELETE /v1/groups/{id}` is the owner's session or `gst_` token. `ADMIN_TOKEN` cannot call it. The body is `{"confirm_slug":"<group slug>"}` and that value must equal the stored slug, so a stray click does not remove the group. `{id}` may be the group UUID or the slug.
+
+Only the owner may delete. A member or anyone else gets `403`. A missing id or slug is `404`. A personal group (the auto-created per-player group) is `400` even for its owner. A wrong or missing `confirm_slug` is `400` and the group stays.
+
+The delete removes the group and the rows that belong to it: memberships, invites, join links and requests, sagas (including versions and assignments), and progress. Completion screenshots that nothing else references go too. `webhook_url` and `webhook_meta` live on the group row, so the webhook and any Discord alert config in `meta` go with it. Adventure-log rows are kept, with the group and saga links cleared. `DELETE /v1/admin/groups/{id}` runs the same cleanup and may also delete a personal group. `POST /v1/groups/{id}/leave` does not delete the group.
 
 ### Join links
 
@@ -109,7 +118,7 @@ An item step requires `item_id`. Omitted `count` is stored as 1 so the addon can
 | Method | Path | |
 | --- | --- | --- |
 | `DELETE` | `/v1/admin/sagas/{id}` | Hard-delete one saga. |
-| `DELETE` | `/v1/admin/groups/{id}` | Delete the group and its sagas. |
+| `DELETE` | `/v1/admin/groups/{id}` | Delete the group. Same cleanup as the owner delete (memberships, invites, sagas, progress, webhook and Discord alert config). Operators may delete a personal group. No `confirm_slug`. |
 | `GET` | `/v1/admin/characters` | Read characters. |
 | `POST`, `PATCH`, `DELETE` | `/v1/admin/characters…` | `403 character_readonly`. Character rows are written by Battle.net sync (`PUT /v1/characters`, `POST /v1/level`), not by an operator. |
 

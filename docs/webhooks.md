@@ -27,6 +27,8 @@ Returns `{ "url", "configured", "meta" }` for the group owner.
 
 Empty `url` clears the webhook. New groups stay quiet until an owner sets one.
 
+Deleting the group (`DELETE /v1/groups/{id}` as the owner, or `DELETE /v1/admin/groups/{id}`) removes `webhook_url` and `webhook_meta`, including any Discord alert config stored in `meta`.
+
 On bootstrap, `SAGALORE_BOOTSTRAP_WEBHOOK_URL` is copied once onto the bootstrap group when that group's webhook is still empty. After that the group row is the source of truth.
 
 ## Events

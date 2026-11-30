@@ -843,17 +843,144 @@ func (s *Store) DeleteSaga(ctx context.Context, id string) error {
 }
 
 func (s *Store) DeleteGroup(ctx context.Context, id string) error {
+	return s.deleteGroupData(ctx, id)
+}
+
+type groupIdentity struct {
+	ID       string
+	Slug     string
+	Personal bool
+}
+
+func (s *Store) groupByIDOrSlug(ctx context.Context, idOrSlug string) (groupIdentity, error) {
+	idOrSlug = strings.TrimSpace(idOrSlug)
+	if idOrSlug == "" {
+		return groupIdentity{}, fmt.Errorf("%w: group", ErrInvalid)
+	}
+	var g groupIdentity
+	var err error
+	if validUUID(idOrSlug) == nil {
+		err = s.pool.QueryRow(ctx, `
+			SELECT id::text, slug, personal
+			FROM groups WHERE id=$1`, idOrSlug).Scan(&g.ID, &g.Slug, &g.Personal)
+	} else {
+		err = s.pool.QueryRow(ctx, `
+			SELECT id::text, slug, personal
+			FROM groups WHERE slug=$1`, strings.ToLower(idOrSlug)).Scan(&g.ID, &g.Slug, &g.Personal)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return groupIdentity{}, ErrNotFound
+	}
+	return g, err
+}
+
+// DeleteOwnedGroup deletes a group for its owner.
+// idOrSlug is the group id or its slug. confirmSlug must equal the stored slug.
+// Personal groups are refused. A missing group is ErrNotFound. Anyone but the
+// owner gets ErrForbidden.
+func (s *Store) DeleteOwnedGroup(ctx context.Context, playerID, idOrSlug, confirmSlug string) error {
+	g, err := s.groupByIDOrSlug(ctx, idOrSlug)
+	if err != nil {
+		return err
+	}
+	if err := s.requireOwner(ctx, playerID, g.ID); err != nil {
+		return err
+	}
+	confirmSlug = strings.TrimSpace(confirmSlug)
+	if confirmSlug == "" {
+		return fmt.Errorf("%w: confirm_slug is required", ErrInvalid)
+	}
+	if confirmSlug != g.Slug {
+		return fmt.Errorf("%w: confirm_slug must match the group slug", ErrInvalid)
+	}
+	if g.Personal {
+		return fmt.Errorf("%w: personal group cannot be deleted", ErrInvalid)
+	}
+	return s.deleteGroupData(ctx, g.ID)
+}
+
+// deleteGroupData removes one group and the rows that belong to it.
+// Memberships, invites, join links and requests, sagas (versions and
+// assignments), and progress are deleted. Completion screenshots that nothing
+// else references are deleted. adventure_log rows stay, with group_id cleared
+// (quest_id clears when the saga row goes). webhook_url and webhook_meta,
+// including Discord alert config stored in meta, live on the group row and
+// disappear with it.
+// The owner route and DELETE /v1/admin/groups/{id} both call this.
+func (s *Store) deleteGroupData(ctx context.Context, id string) error {
 	if err := validUUID(id); err != nil {
 		return err
 	}
-	tag, err := s.pool.Exec(ctx, `DELETE FROM groups WHERE id=$1`, id)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var one int
+	err = tx.QueryRow(ctx, `SELECT 1 FROM groups WHERE id=$1 FOR UPDATE`, id).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `
+		DELETE FROM progress p
+		USING quests q
+		WHERE p.quest_id = q.id AND q.group_id = $1
+		RETURNING p.screenshot_id::text`, id)
+	if err != nil {
+		return err
+	}
+	var shotIDs []string
+	for rows.Next() {
+		var shotID *string
+		if err := rows.Scan(&shotID); err != nil {
+			rows.Close()
+			return err
+		}
+		if shotID != nil && *shotID != "" {
+			shotIDs = append(shotIDs, *shotID)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(shotIDs) > 0 {
+		// A separate statement so the progress delete is visible. One statement
+		// would still see those rows and refuse to drop the screenshot.
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM screenshots s
+			WHERE s.id::text = ANY($1)
+			  AND NOT EXISTS (SELECT 1 FROM progress p WHERE p.screenshot_id = s.id)`, shotIDs); err != nil {
+			return err
+		}
+	}
+	for _, stmt := range []string{
+		`DELETE FROM quest_assignments WHERE quest_id IN (SELECT id FROM quests WHERE group_id=$1)`,
+		`DELETE FROM quest_versions WHERE quest_id IN (SELECT id FROM quests WHERE group_id=$1)`,
+		`DELETE FROM quests WHERE group_id=$1`,
+		`DELETE FROM group_join_request_characters WHERE request_id IN (SELECT id FROM group_join_requests WHERE group_id=$1)`,
+		`DELETE FROM group_join_requests WHERE group_id=$1`,
+		`DELETE FROM group_join_links WHERE group_id=$1`,
+		`DELETE FROM group_invites WHERE group_id=$1`,
+		`DELETE FROM group_members WHERE group_id=$1`,
+		`UPDATE adventure_log SET group_id=NULL WHERE group_id=$1`,
+	} {
+		if _, err := tx.Exec(ctx, stmt, id); err != nil {
+			return err
+		}
+	}
+	tag, err := tx.Exec(ctx, `DELETE FROM groups WHERE id=$1`, id)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
@@ -895,6 +1022,24 @@ func (s *Server) patchGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) deleteGroup(w http.ResponseWriter, r *http.Request) {
+	if rejectActorOverride(w, r, false) {
+		return
+	}
+	var body struct {
+		ConfirmSlug string `json:"confirm_slug"`
+	}
+	if err := readJSON(r, &body, 1<<16); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid", "confirm_slug is required")
+		return
+	}
+	if err := s.store.DeleteOwnedGroup(r.Context(), playerFrom(r).ID, r.PathValue("id"), body.ConfirmSlug); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) listGroups(w http.ResponseWriter, r *http.Request) {

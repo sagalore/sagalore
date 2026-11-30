@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Owner can delete a group
+
+`DELETE /v1/groups/{id}` lets the owner permanently delete a group. The body must be `{"confirm_slug":"<group slug>"}` and that value must match the stored slug. The path accepts the group id or the slug. A non-owner gets `403`. A missing group is `404`. Personal groups are `400`. Memberships, invites, join links and requests, sagas, progress, and the group's webhook URL and `webhook_meta` (Discord alert config) are removed with the group. `DELETE /v1/admin/groups/{id}` uses the same cleanup. The reference MCP tool is `delete_group` (group id or slug, plus `confirm_slug`). See [docs/API.md](docs/API.md).
+
 ## Character rows stay on the Battle.net sync
 
 `POST /v1/complete` still stores `level_at_completion` and may send race, class, and level on the webhook, but it no longer writes those fields onto the character. `POST /v1/invites/{id}/accept` still joins the account and, when that character is already synced, marks it participating. Accept does not insert a character. The next `PUT /v1/characters` for that name and realm opts the new row in. A later sync does not turn `participating` back on after the owner switches it off. Name, realm, race, class, and level are still written only by `PUT /v1/characters` and `POST /v1/level`.

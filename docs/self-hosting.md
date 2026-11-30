@@ -27,7 +27,7 @@ Listens on port 8080. Good for local development and a single host. Migrations r
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Postgres connection string |
-| `ADMIN_TOKEN` | for ops routes | Hard-delete a saga, or delete a group and its sagas. Cannot author sagas. |
+| `ADMIN_TOKEN` | for ops routes | Hard-delete a saga, or delete a group and its sagas (same cleanup as the owner delete). Cannot author sagas. Owners delete their own non-personal group with `DELETE /v1/groups/{id}`. |
 | `BNET_CLIENT_ID` | for login | Battle.net OAuth client id |
 | `BNET_CLIENT_SECRET` | for login | Stays on the API. Never put it in the companion. |
 | `PUBLIC_BASE_URL` | for login and covers | Public origin, no trailing slash. Redirect URI is `{PUBLIC_BASE_URL}/v1/auth/bnet/callback`. |

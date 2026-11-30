@@ -136,6 +136,14 @@ func guideTools() []Tool {
 			},
 		},
 		{
+			Name: "delete_group", Description: deleteGroupDescription,
+			Schema: objSchema(map[string]any{
+				"group":        map[string]any{"type": "string", "description": "Group id (UUID) or slug from list_groups."},
+				"confirm_slug": map[string]any{"type": "string", "description": "The group's slug, repeated exactly. The API rejects the call when this does not match."},
+			}, "group", "confirm_slug"),
+			Call: callDeleteGroup,
+		},
+		{
 			Name: "my_invites", Description: myInvitesDescription, ReadOnly: true,
 			Schema: objSchema(map[string]any{}),
 			Call: func(ctx context.Context, _ json.RawMessage) (string, error) {
@@ -298,6 +306,21 @@ func callUpdateSaga(ctx context.Context, args json.RawMessage) (string, error) {
 	return currentAPI().call(ctx, "PATCH", "/v1/sagas/"+url.PathEscape(id), body)
 }
 
+func callDeleteGroup(ctx context.Context, args json.RawMessage) (string, error) {
+	body, err := object(args)
+	if err != nil {
+		return "", err
+	}
+	group := strings.TrimSpace(asString(body["group"]))
+	confirm := strings.TrimSpace(asString(body["confirm_slug"]))
+	if group == "" || confirm == "" {
+		return "", fmt.Errorf("group (id or slug) and confirm_slug are required")
+	}
+	return currentAPI().call(ctx, "DELETE", "/v1/groups/"+url.PathEscape(group), map[string]any{
+		"confirm_slug": confirm,
+	})
+}
+
 func callDownload(_ context.Context, args json.RawMessage) (string, error) {
 	body, err := object(args)
 	if err != nil {
@@ -440,7 +463,16 @@ Their characters stop seeing that group's sagas. Confirm with the user first.`
 const leaveGroupDescription = `Leave a group the signed-in account belongs to.
 
 Example: {"group_id":"<id from list_groups>"}.
-Their characters stop seeing that group's sagas. Confirm with the user first. If the owner leaves, the oldest remaining member becomes owner.`
+Their characters stop seeing that group's sagas. Confirm with the user first. If the owner leaves, the oldest remaining member becomes owner. To remove the group itself, the owner uses delete_group.`
+
+const deleteGroupDescription = `Owner-only. Permanently delete a group the signed-in player owns. This cannot be undone.
+
+The group, its memberships, invites, join links and requests, sagas, progress, and webhook or Discord alert config are removed. Personal groups cannot be deleted. A member who is not the owner is refused.
+
+Required: group (the group id or the slug from list_groups) and confirm_slug (that group's slug, exactly). The call is DELETE /v1/groups/{group} with body {"confirm_slug":"<slug>"}. The API returns 400 when confirm_slug does not match, 400 for a personal group, 403 when the caller is not the owner, and 404 when the group does not exist.
+
+Example: {"group":"friends","confirm_slug":"friends"}.
+Confirm with the user before calling. Do not use this for the Personal group. leave_group only removes the signed-in account; this deletes the group for everyone.`
 
 const myInvitesDescription = `List pending group invites addressed to the signed-in account's characters.
 
