@@ -240,19 +240,26 @@ const oauthPageCSS = `
   button, .btn {
     appearance: none;
     cursor: pointer;
-    border: 0;
-    background-color: transparent;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: 100% 100%;
+    background: transparent;
+    /* btn-*.png is 368×90 with ~52px gems on each end. Stretching the whole
+       image grows those gems with the label, so "Create join link" and
+       "Send invite" run off the gold face. Slice the gems off and let only
+       the center grow with the text. */
+    border-style: solid;
+    border-color: transparent;
+    border-width: 0.42rem 1.35rem 0.58rem;
+    border-image-slice: 16 52 22 fill;
+    border-image-width: 0.42rem 1.35rem 0.58rem;
+    border-image-repeat: stretch;
     font: normal 1.12rem/1 var(--serif);
-    letter-spacing: 0.05em;
+    letter-spacing: 0.04em;
     text-decoration: none;
     width: auto;
-    min-width: 10.25rem;
-    height: 2.5rem;
-    /* Top pad optically centers label on the beveled gold face. */
-    padding: 0.22rem 0.85rem 0;
+    min-width: 8.75rem;
+    height: 2.55rem;
+    /* Nudge down a hair so the label sits in the gold, under the highlight. */
+    padding: 0.12rem 0.7rem 0;
+    white-space: nowrap;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -264,12 +271,12 @@ const oauthPageCSS = `
   button:active, .btn:active { transform: translateY(1px); }
   button.allow, .btn.allow {
     color: #2a1a08;
-    background-image: url("/oauth/static/btn-allow.png");
+    border-image-source: url("/oauth/static/btn-allow.png");
     text-shadow: 0 1px 0 rgba(255, 236, 170, 0.3);
   }
   button.deny, .btn.deny {
     color: #f6ecec;
-    background-image: url("/oauth/static/btn-deny.png");
+    border-image-source: url("/oauth/static/btn-deny.png");
     text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
   }
   a.continue {
@@ -300,10 +307,12 @@ const oauthPageCSS = `
     .lead, .body, .return { padding: 0 0.15rem; }
     .actions { gap: 0.55rem; }
     button, .btn {
-      min-width: 9.25rem;
-      height: 2.35rem;
+      min-width: 8.25rem;
+      height: 2.4rem;
       font-size: 1.02rem;
-      padding: 0.22rem 0.75rem 0;
+      padding: 0.1rem 0.55rem 0;
+      border-width: 0.38rem 1.15rem 0.52rem;
+      border-image-width: 0.38rem 1.15rem 0.52rem;
     }
   }
 `

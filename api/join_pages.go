@@ -142,15 +142,16 @@ const joinPageCSSExtra = `
     font-size: 0.85rem;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
   }
-  /* Longer label than Allow/Join — keep btn-allow.png aspect so the
-     beveled face stays tall enough for "Install Sagalore". */
+  /* The plate is 9-sliced, so this only needs room for the words. */
   a.btn.install {
-    font-size: 0.95rem;
+    font-size: 0.98rem;
     font-weight: 700;
     letter-spacing: 0.02em;
-    min-width: 14.5rem;
-    height: 3.5rem;
-    padding: 0.1rem 2.6rem 0;
+    min-width: 12.5rem;
+    height: 2.7rem;
+    padding: 0.1rem 0.75rem 0;
+    border-width: 0.44rem 1.3rem 0.6rem;
+    border-image-width: 0.44rem 1.3rem 0.6rem;
   }
   /* banner.png has ~23% empty pad under the gold rim. Collapse that pad in
      layout so Sign out can sit just under the visible plaque. */
